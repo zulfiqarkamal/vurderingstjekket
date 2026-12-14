@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Låneomlægning — Vurderingstjekket</title>
+<meta name="description" content="Upload et screenshot fra netbank eller PDF af dit lånedokument og se om omlægning kan betale sig.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap">
+<style>
+:root {
+  --navy:    #152B4E;
+  --navy-lt: #1E3E70;
+  --forest:  #1B4332;
+  --forest-lt:#255B42;
+  --sky:     #EBF2FF;
+  --accent:  #2660D8;
+  --success: #1A8A54;
+  --warn:    #C47A0A;
+  --danger:  #C03030;
+  --bg:      #F3F6FB;
+  --surface: #FFFFFF;
+  --border:  #DCE4F2;
+  --text:    #111827;
+  --muted:   #5A6E96;
+  --radius:  14px;
+  --shadow:  0 2px 16px rgba(21,43,78,.10);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --navy:    #2A4780;
+    --navy-lt: #3558A0;
+    --sky:     #162240;
+    --accent:  #5585F0;
+    --success: #25B06A;
+    --warn:    #E09020;
+    --danger:  #E04848;
+    --bg:      #0C1628;
+    --surface: #152035;
+    --border:  #203050;
+    --text:    #E4EAF8;
+    --muted:   #8AA0C8;
+    color-scheme: dark;
+  }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Outfit',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;}
+
+/* Header */
+.app-header{
+  background:var(--navy);
+  padding:16px max(24px,env(safe-area-inset-left,0px));
+  display:flex;align-items:center;gap:12px;
+}
+.logo-mark{
+  width:36px;height:36px;border-radius:10px;
+  background:var(--accent);
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.logo-mark svg{fill:#fff}
+.logo-text{color:#fff;font-weight:700;font-size:1.05rem;letter-spacing:.02em}
+.logo-sub{color:rgba(255,255,255,.55);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;display:block;margin-top:1px}
+
+/* Hero */
+.hero{
+  background:linear-gradient(135deg,var(--navy) 0%,var(--navy-lt) 100%);
+  color:#fff;padding:40px 24px 36px;text-align:center;
+}
+.hero h1{font-size:1.75rem;font-weight:700;line-height:1.2;margin-bottom:10px}
+.hero p{font-size:1rem;opacity:.8;max-width:420px;margin:0 auto 24px}
+.badge-row{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.badge{background:rgba(255,255,255,.12);border-radius:20px;padding:5px 14px;font-size:.8rem;font-weight:500}
+
+/* Main container */
+.container{max-width:560px;margin:0 auto;padding:24px 16px 60px}
+
+/* Card */
+.card{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px}
+.card-header{padding:18px 20px 14px;border-bottom:1px solid var(--border)}
+.card-header h2{font-size:1rem;font-weight:600}
+.card-header p{font-size:.85rem;color:var(--muted);margin-top:4px}
+.card-body{padding:20px}
+
+/* Upload zone */
+.upload-zone{
+  border:2px dashed var(--border);
+  border-radius:10px;
+  padding:32px 20px;
+  text-align:center;
+  cursor:pointer;
+  transition:border-color .2s,background .2s;
+  position:relative;
+}
+.upload-zone:hover,.upload-zone.dragover{
+  border-color:var(--accent);
+  background:var(--sky);
+}
+.upload-zone input[type=file]{
+  position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;
+}
+.upload-icon{font-size:2.5rem;margin-bottom:8px;line-height:1}
+.upload-zone h3{font-size:1rem;font-weight:600;margin-bottom:4px}
+.upload-zone p{font-size:.82rem;color:var(--muted)}
+
+/* Divider */
+.or-divider{display:flex;align-items:center;gap:12px;margin:16px 0;color:var(--muted);font-size:.82rem}
+.or-divider::before,.or-divider::after{content:"";flex:1;height:1px;background:var(--border)}
+
+/* Analyzing state */
+.analyzing{display:none;text-align:center;padding:24px}
+.spinner{
+  width:40px;height:40px;border-radius:50%;
+  border:3px solid var(--border);
+  border-top-color:var(--accent);
+  animation:spin .8s linear infinite;
+  margin:0 auto 12px;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Form */
+.form-grid{display:grid;gap:14px}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:420px){.form-row{grid-template-columns:1fr}}
+label{display:block;font-size:.82rem;font-weight:500;color:var(--muted);margin-bottom:5px}
+input,select{
+  width:100%;padding:10px 12px;
+  border:1.5px solid var(--border);
+  border-radius:8px;font-size:.95rem;font-family:inherit;
+  background:var(--surface);color:var(--text);
+  transition:border-color .15s;
+}
+input:focus,select:focus{outline:none;border-color:var(--accent)}
+
+/* Extracted badge */
+.field-extracted::after{
+  content:"✓ aflæst";
+  position:absolute;right:10px;top:50%;transform:translateY(-50%);
+  font-size:.7rem;color:var(--success);font-weight:600;pointer-events:none;
+}
+.field-wrap{position:relative}
+.field-extracted input{background:color-mix(in srgb,var(--success) 6%,var(--surface));border-color:color-mix(in srgb,var(--success) 40%,var(--border))}
+
+/* Result box */
+.result-box{
+  display:none;
+  border-radius:10px;
+  padding:20px;
+  margin-top:20px;
+}
+.result-box.go{background:color-mix(in srgb,var(--success) 10%,var(--surface));border:2px solid var(--success)}
+.result-box.wait{background:color-mix(in srgb,var(--warn) 10%,var(--surface));border:2px solid var(--warn)}
+.verdict-row{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.verdict-icon{font-size:2rem;line-height:1}
+.verdict-text h3{font-size:1.1rem;font-weight:700}
+.verdict-text p{font-size:.85rem;color:var(--muted);margin-top:2px}
+.savings-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.savings-cell{background:var(--surface);border-radius:8px;padding:12px;text-align:center}
+.savings-cell .value{font-size:1.4rem;font-weight:700;color:var(--accent)}
+.savings-cell .label{font-size:.75rem;color:var(--muted);margin-top:2px}
+.disclaimer-note{font-size:.75rem;color:var(--muted);margin-top:4px;line-height:1.4}
+
+/* Buttons */
+.btn{
+  display:block;width:100%;padding:14px;border:none;border-radius:10px;
+  font-size:1rem;font-weight:600;font-family:inherit;cursor:pointer;
+  text-align:center;text-decoration:none;transition:opacity .15s;
+}
+.btn:hover{opacity:.88}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-success{background:var(--success);color:#fff}
+.btn-outline{background:transparent;border:1.5px solid var(--border);color:var(--text)}
+.btn-sm{padding:9px 16px;font-size:.88rem;border-radius:8px}
+
+/* Info list */
+.info-list{list-style:none;display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.info-list li{display:flex;gap:8px;font-size:.88rem;line-height:1.4}
+.info-list li::before{content:"✓";color:var(--success);font-weight:700;flex-shrink:0}
+
+/* Error */
+.error-msg{
+  display:none;background:color-mix(in srgb,var(--danger) 10%,var(--surface));
+  border:1.5px solid var(--danger);border-radius:8px;
+  padding:12px 14px;font-size:.88rem;color:var(--danger);margin-top:14px;
+}
+
+/* Footer */
+.page-footer{text-align:center;padding:20px;font-size:.78rem;color:var(--muted)}
+.page-footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="logo-mark">
+    <svg width="20" height="20" viewBox="0 0 20 20"><path d="M10 2 L18 7 L18 17 L2 17 L2 7 Z" fill="none" stroke="#fff" stroke-width="1.5"/><rect x="7" y="11" width="6" height="6" fill="#fff"/></svg>
+  </div>
+  <div>
+    <div class="logo-text">Vurderingstjekket</div>
+    <span class="logo-sub">Låneomlægning</span>
+  </div>
+</header>
+
+<div class="hero">
+  <h1>Betaler omlægning sig for dig?</h1>
+  <p>Upload et screenshot fra din netbank eller en PDF — og få svar på 10 sekunder.</p>
+  <div class="badge-row">
+    <span class="badge">📸 Screenshot fra netbank</span>
+    <span class="badge">📄 PDF fra e-Boks</span>
+    <span class="badge">✏️ Indtast manuelt</span>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- Step 1: Upload -->
+  <div class="card" id="step-upload">
+    <div class="card-header">
+      <h2>1. Upload dit lånedokument</h2>
+      <p>Screenshot fra netbank, Totalkredit, Realkredit Danmark, m.fl.</p>
+    </div>
+    <div class="card-body">
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept="image/*,.pdf">
+        <div class="upload-icon">📸</div>
+        <h3>Træk fil hertil eller tryk for at vælge</h3>
+        <p>JPG, PNG eller PDF · Maks 10 MB</p>
+      </div>
+
+      <div class="analyzing" id="analyzingState">
+        <div class="spinner"></div>
+        <p style="font-weight:500">Aflæser lånetal…</p>
+        <p style="font-size:.82rem;color:var(--muted);margin-top:4px">Tager typisk 5–10 sekunder</p>
+      </div>
+
+      <div class="error-msg" id="uploadError"></div>
+
+      <div class="or-divider">eller</div>
+      <button class="btn btn-outline btn-sm" onclick="showManualForm()">Udfyld lånetallene manuelt</button>
+    </div>
+  </div>
+
+  <!-- Step 2: Confirm extracted / manual data -->
+  <div class="card" id="step-form" style="display:none">
+    <div class="card-header">
+      <h2>2. Bekræft dine lånetal</h2>
+      <p id="formSubtitle">Ret hvis nødvendigt, og beregn derefter.</p>
+    </div>
+    <div class="card-body">
+      <div class="form-grid">
+        <div>
+          <label>Restgæld (kr.)</label>
+          <div class="field-wrap" id="wrap-restgaeld">
+            <input type="number" id="restgaeld" placeholder="f.eks. 2.400.000" min="100000" max="20000000" step="1000">
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label>Nuværende rente (%)</label>
+            <div class="field-wrap" id="wrap-rente">
+              <input type="number" id="rente" placeholder="f.eks. 4.00" step="0.01" min="0" max="20">
+            </div>
+          </div>
+          <div>
+            <label>Løbetid (år tilbage)</label>
+            <div class="field-wrap" id="wrap-loebetid">
+              <input type="number" id="loebetid" placeholder="f.eks. 25" min="1" max="30" step="1">
+            </div>
+          </div>
+        </div>
+        <div>
+          <label>Lånetype</label>
+          <div class="field-wrap" id="wrap-laantype">
+            <select id="laantype">
+              <option value="">Vælg lånetype</option>
+              <option value="fastforrentet">Fastforrentet</option>
+              <option value="F1">F1 (1-årig variabel)</option>
+              <option value="F3">F3 (3-årig variabel)</option>
+              <option value="F5">F5 (5-årig variabel)</option>
+              <option value="afdragsfri">Afdragsfri</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="error-msg" id="formError"></div>
+
+      <div style="margin-top:18px">
+        <button class="btn btn-primary" onclick="calculate()">Beregn omlægningsmulighed →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3: Result -->
+  <div id="resultSection" style="display:none">
+    <div class="card">
+      <div class="card-header">
+        <h2>3. Dit resultat</h2>
+      </div>
+      <div class="card-body">
+        <div class="result-box" id="resultBox">
+          <div class="verdict-row">
+            <div class="verdict-icon" id="verdictIcon"></div>
+            <div class="verdict-text">
+              <h3 id="verdictTitle"></h3>
+              <p id="verdictSubtitle"></p>
+            </div>
+          </div>
+          <div class="savings-row">
+            <div class="savings-cell">
+              <div class="value" id="monthlySavings">—</div>
+              <div class="label">Est. månedlig besparelse</div>
+            </div>
+            <div class="savings-cell">
+              <div class="value" id="breakEven">—</div>
+              <div class="label">Break-even (måneder)</div>
+            </div>
+          </div>
+          <p class="disclaimer-note" id="rateNote"></p>
+        </div>
+
+        <div style="margin-top:16px">
+          <div style="font-size:.88rem;font-weight:600;margin-bottom:10px;color:var(--text)">
+            Hvad er med i den fulde rapport? (249 kr.)
+          </div>
+          <ul class="info-list">
+            <li>Præcis beregning med indfrielseskurs og omlægningsomkostninger</li>
+            <li>Sammenligning af 3 scenarier (fastforrentet, variabel og afdragsfri)</li>
+            <li>Anbefaling til hvornår du kontakter banken</li>
+            <li>Sendt direkte til din e-mail</li>
+          </ul>
+        </div>
+
+        <div style="margin-top:18px">
+          <div style="margin-bottom:10px">
+            <label style="display:block;font-size:.82rem;font-weight:500;color:var(--muted);margin-bottom:5px">Din e-mail</label>
+            <input type="email" id="email" placeholder="din@email.dk">
+          </div>
+          <button class="btn btn-success" onclick="startPayment()">
+            Køb fuld rapport — 249 kr. →
+          </button>
+          <p style="font-size:.75rem;color:var(--muted);text-align:center;margin-top:8px">
+            Betaling via Stripe · Sikker betaling med kort eller MobilePay
+          </p>
+          <div class="error-msg" id="paymentError"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<footer class="page-footer">
+  <a href="/">Vurderingstjekket</a> ·
+  <a href="/boliglaanstjek">BoligLånsRadar</a> ·
+  <a href="/vigtig-information">Vigtig information</a> ·
+  <a href="/privatlivspolitik">Privatlivspolitik</a>
+</footer>
+
+<script>
+// ── State ──────────────────────────────────────────────────────
+let extractedData = null;
+let marketRates = { fastforrentet: 4.50, F1: 3.80, F3: 4.10, F5: 4.30, afdragsfri: 4.50 };
+let calcResult = null;
+
+// ── Load market rates ──────────────────────────────────────────
+fetch('/api/markedsrenter').then(r => r.ok ? r.json() : null).then(d => {
+  if (d && !d.fallback) {
+    if (d.fastforrentet) marketRates.fastforrentet = d.fastforrentet;
+    if (d.F1) marketRates.F1 = d.F1;
+    if (d.F3) marketRates.F3 = d.F3;
+    if (d.F5) marketRates.F5 = d.F5;
+  }
+}).catch(() => {});
+
+// ── File upload ────────────────────────────────────────────────
+const uploadZone = document.getElementById('uploadZone');
+const fileInput  = document.getElementById('fileInput');
+
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) handleFile(fileInput.files[0]);
+});
+
+function handleFile(file) {
+  const maxBytes = 10 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    showUploadError('Filen er for stor (maks 10 MB). Prøv et screenshot i stedet for en stor PDF.');
+    return;
+  }
+  const allowed = ['image/jpeg','image/png','image/webp','image/gif','application/pdf'];
+  if (!allowed.includes(file.type)) {
+    showUploadError('Vælg en JPG, PNG eller PDF.');
+    return;
+  }
+
+  hideUploadError();
+  document.getElementById('analyzingState').style.display = 'block';
+  uploadZone.style.display = 'none';
+
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const base64 = reader.result.split(',')[1];
+    try {
+      const resp = await fetch('/api/analyze-screenshot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: base64, mediaType: file.type })
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        showUploadError(data.error || 'Kunne ikke aflæse dokumentet. Prøv at indtaste manuelt.');
+        document.getElementById('analyzingState').style.display = 'none';
+        uploadZone.style.display = '';
+        return;
+      }
+      extractedData = data;
+      populateForm(data);
+      document.getElementById('analyzingState').style.display = 'none';
+      showFormStep('Lånetal aflæst fra dit dokument — ret dem hvis nødvendigt.');
+    } catch (err) {
+      showUploadError('Noget gik galt. Prøv igen eller indtast manuelt.');
+      document.getElementById('analyzingState').style.display = 'none';
+      uploadZone.style.display = '';
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+// ── Populate form from extracted data ─────────────────────────
+function populateForm(d) {
+  const set = (id, val) => {
+    const el = document.getElementById(id);
+    const wrap = document.getElementById('wrap-' + id);
+    if (val != null && val !== '' && el) {
+      el.value = val;
+      if (wrap) wrap.classList.add('field-extracted');
+    }
+  };
+
+  set('restgaeld', d.restgaeld ? Math.round(d.restgaeld) : null);
+  set('rente', d.rente != null ? d.rente : null);
+  set('loebetid', d.loebetid != null ? Math.round(d.loebetid) : null);
+
+  const laantypeMap = {
+    fastforrentet: 'fastforrentet',
+    F1: 'F1', F3: 'F3', F5: 'F5',
+    afdragsfri: 'afdragsfri',
+  };
+  const lt = d.laantype || d.underlyingLaantype;
+  if (lt && laantypeMap[lt]) {
+    document.getElementById('laantype').value = laantypeMap[lt];
+    document.getElementById('wrap-laantype').classList.add('field-extracted');
+  }
+}
+
+function showManualForm() {
+  showFormStep('Indtast dine lånetal nedenfor.');
+}
+
+function showFormStep(subtitle) {
+  document.getElementById('formSubtitle').textContent = subtitle;
+  document.getElementById('step-form').style.display = '';
+  document.getElementById('step-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ── Calculation ────────────────────────────────────────────────
+function pmt(annualRate, yearsLeft, principal) {
+  if (annualRate === 0) return principal / (yearsLeft * 12);
+  const r = annualRate / 100 / 12;
+  const n = yearsLeft * 12;
+  return principal * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1);
+}
+
+function calculate() {
+  hideFormError();
+
+  const restgaeld  = parseFloat(document.getElementById('restgaeld').value);
+  const rente      = parseFloat(document.getElementById('rente').value);
+  const loebetid   = parseInt(document.getElementById('loebetid').value, 10);
+  const laantype   = document.getElementById('laantype').value;
+
+  if (!restgaeld || restgaeld < 100000) return showFormError('Angiv en restgæld (mindst 100.000 kr.).');
+  if (isNaN(rente) || rente < 0) return showFormError('Angiv din nuværende rente.');
+  if (!loebetid || loebetid < 1) return showFormError('Angiv resterende løbetid i år.');
+  if (!laantype) return showFormError('Vælg lånetype.');
+
+  // New market rate based on loan type
+  const newRateBase = marketRates[laantype] || marketRates.fastforrentet;
+  // Add contribution margin (~1.1-1.5%)
+  const bidrag = 1.25;
+  const currentTotal = rente + (extractedData?.currentBidrag || bidrag);
+  const newTotal     = newRateBase + bidrag;
+
+  const currentPayment = pmt(currentTotal, loebetid, restgaeld);
+  const newPayment     = pmt(newTotal,     loebetid, restgaeld);
+  const monthlySaving  = currentPayment - newPayment;
+
+  // Omlægningsomkostninger ≈ 1.5% af restgæld (kurtage, gebyrer, stiftelse)
+  const omlaegningsCost = restgaeld * 0.015;
+  const breakEvenMonths = monthlySaving > 0 ? Math.ceil(omlaegningsCost / monthlySaving) : null;
+
+  calcResult = { restgaeld, rente, loebetid, laantype, currentPayment, newPayment, monthlySaving, breakEvenMonths, newRateBase, bidrag };
+
+  const rateNote = `Markedsrente: ${newRateBase.toFixed(2)} % + bidrag ca. ${bidrag} % = ${newTotal.toFixed(2)} % samlet. ` +
+    `Dine nuværende: ${rente.toFixed(2)} % + bidrag = ${currentTotal.toFixed(2)} %. ` +
+    `Omlægningsomkostninger estimeret til ca. ${Math.round(omlaegningsCost).toLocaleString('da-DK')} kr. (1,5 % af restgæld). ` +
+    `Renter er vejledende — bekræft med din bank.`;
+
+  document.getElementById('rateNote').textContent = rateNote;
+  document.getElementById('monthlySavings').textContent =
+    monthlySaving > 0 ? '~' + Math.round(monthlySaving).toLocaleString('da-DK') + ' kr.' : '0 kr.';
+  document.getElementById('breakEven').textContent =
+    breakEvenMonths && breakEvenMonths <= 240 ? breakEvenMonths + ' mdr.' : '—';
+
+  const isGo = monthlySaving > 100 && breakEvenMonths && breakEvenMonths <= 60;
+  const box = document.getElementById('resultBox');
+  box.className = 'result-box ' + (isGo ? 'go' : 'wait');
+  document.getElementById('verdictIcon').textContent   = isGo ? '✅' : '⏳';
+  document.getElementById('verdictTitle').textContent  = isGo ? 'Omlæg nu' : 'Vent — omlægning betaler sig ikke endnu';
+  document.getElementById('verdictSubtitle').textContent = isGo
+    ? `Break-even på ${breakEvenMonths} måneder — derefter ren gevinst.`
+    : monthlySaving <= 0
+      ? 'Din nuværende rente er allerede konkurrencedygtig.'
+      : `Break-even på ${breakEvenMonths} måneder er for lang — markedet kan ændre sig inden da.`;
+
+  box.style.display = '';
+  document.getElementById('resultSection').style.display = '';
+  document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ── Payment ────────────────────────────────────────────────────
+async function startPayment() {
+  hidePaymentError();
+  const email = document.getElementById('email').value.trim();
+  if (!email || !email.includes('@')) {
+    showPaymentError('Angiv din e-mail for at modtage rapporten.');
+    return;
+  }
+  if (!calcResult) {
+    showPaymentError('Beregn omlægningsmulighed først.');
+    return;
+  }
+
+  const btn = document.querySelector('.btn-success');
+  btn.textContent = 'Opretter betaling…';
+  btn.disabled = true;
+
+  try {
+    const resp = await fetch('/api/omlaegning/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        restgaeld: calcResult.restgaeld,
+        rente: calcResult.rente,
+        loebetid: calcResult.loebetid,
+        laantype: calcResult.laantype,
+        monthlySaving: Math.round(calcResult.monthlySaving),
+        breakEvenMonths: calcResult.breakEvenMonths,
+      })
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.checkoutUrl) {
+      showPaymentError(data.error || 'Kunne ikke oprette betaling. Prøv igen.');
+      btn.textContent = 'Køb fuld rapport — 249 kr. →';
+      btn.disabled = false;
+      return;
+    }
+    window.location.href = data.checkoutUrl;
+  } catch (err) {
+    showPaymentError('Noget gik galt. Prøv igen.');
+    btn.textContent = 'Køb fuld rapport — 249 kr. →';
+    btn.disabled = false;
+  }
+}
+
+// ── Helpers ────────────────────────────────────────────────────
+function showUploadError(msg)  { const el = document.getElementById('uploadError');  el.textContent = msg; el.style.display = ''; }
+function hideUploadError()     { document.getElementById('uploadError').style.display = 'none'; }
+function showFormError(msg)    { const el = document.getElementById('formError');   el.textContent = msg; el.style.display = ''; }
+function hideFormError()       { document.getElementById('formError').style.display = 'none'; }
+function showPaymentError(msg) { const el = document.getElementById('paymentError'); el.textContent = msg; el.style.display = ''; }
+function hidePaymentError()    { document.getElementById('paymentError').style.display = 'none'; }
+</script>
+</body>
+</html>
