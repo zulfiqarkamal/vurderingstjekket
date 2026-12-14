@@ -54,6 +54,7 @@ app.use(express.json({ limit: "25mb" }));
 app.get('/vigtig-information', (_req,res)=>res.set('Cache-Control','no-cache').sendFile(path.join(__dirname,'public','vigtig-information.html')));
 app.get('/privatlivspolitik', (_req,res)=>res.set('Cache-Control','no-cache').sendFile(path.join(__dirname,'public','privatlivspolitik.html')));
 app.get('/disclaimer', (_req,res)=>res.set('Cache-Control','no-cache').sendFile(path.join(__dirname,'public','disclaimer.html')));
+app.get('/laan-omlaegning', (_req,res)=>res.set('Cache-Control','no-cache').sendFile(path.join(__dirname,'public','laan-omlaegning.html')));
 app.get("/ejendomsvurdering", (_req, res) => {
   res.set("Cache-Control", "no-cache").sendFile(path.join(__dirname, "public", "ejendomsvurdering.html"));
 });
@@ -2280,6 +2281,70 @@ app.post('/api/commerce/verify',async(req,res)=>{
 
 // Kept for old clients, but supplied email is never proof of an active subscription.
 app.post('/api/subscription-status',(_req,res)=>res.status(401).json({active:false,error:'Betalingsbekræftelse kræves'}));
+
+// ─── Låneomlægning betaling (249 kr) ─────────────────────────
+// POST /api/omlaegning/checkout
+// Body: { email, restgaeld, rente, loebetid, laantype, monthlySaving, breakEvenMonths }
+app.post('/api/omlaegning/checkout', async (req, res) => {
+  if (!stripe) return res.status(503).json({ error: 'Betaling er ikke konfigureret på serveren.' });
+  const body = req.body || {};
+  const email = String(body.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    return res.status(400).json({ error: 'Angiv en gyldig e-mailadresse.' });
+
+  const restgaeld = Number(body.restgaeld);
+  const rente     = Number(body.rente);
+  const loebetid  = Number(body.loebetid);
+  const laantype  = String(body.laantype || '');
+  if (!(restgaeld >= 100000 && restgaeld <= 20000000))
+    return res.status(400).json({ error: 'Ugyldig restgæld.' });
+  if (!(rente >= 0 && rente <= 20))
+    return res.status(400).json({ error: 'Ugyldig rente.' });
+  if (!(loebetid >= 1 && loebetid <= 30))
+    return res.status(400).json({ error: 'Ugyldig løbetid.' });
+  const allowedTypes = ['fastforrentet', 'F1', 'F3', 'F5', 'afdragsfri'];
+  if (!allowedTypes.includes(laantype))
+    return res.status(400).json({ error: 'Ugyldig lånetype.' });
+
+  const OMLAEGNING_PRICE = 249;
+  const origin = req.headers.origin || (process.env.PUBLIC_BASE_URL || 'https://www.vurderingstjekket.dk');
+  const saving = Number(body.monthlySaving) || 0;
+  const desc = saving > 0
+    ? `Omlægningsrapport · Estimeret besparelse ~${Math.round(saving).toLocaleString('da-DK')} kr./md.`
+    : `Omlægningsrapport · Lånetype ${laantype} · Restgæld ${Math.round(restgaeld / 1000)}k kr.`;
+
+  try {
+    const checkoutSession = await stripe.checkout.sessions.create({
+      customer_email: email,
+      line_items: [{
+        price_data: {
+          currency: 'dkk',
+          product_data: { name: 'Vurderingstjekket — Låneomlægningsrapport', description: desc },
+          unit_amount: OMLAEGNING_PRICE * 100,
+        },
+        quantity: 1,
+      }],
+      mode: 'payment',
+      success_url: `${origin}/laan-omlaegning?betalt=1`,
+      cancel_url:  `${origin}/laan-omlaegning?cancelled=1`,
+      metadata: {
+        type: 'omlaegning',
+        email,
+        restgaeld: String(Math.round(restgaeld)),
+        rente: String(rente),
+        loebetid: String(loebetid),
+        laantype,
+        monthlySaving: String(Math.round(saving)),
+        breakEvenMonths: String(body.breakEvenMonths || ''),
+      },
+    });
+    logEvent('omlaegning_checkout_started', { email, laantype, restgaeld: Math.round(restgaeld) });
+    res.json({ checkoutUrl: checkoutSession.url });
+  } catch (err) {
+    console.error('[omlaegning] Stripe fejl:', err.message);
+    res.status(502).json({ error: 'Kunne ikke oprette betaling: ' + err.message });
+  }
+});
 
 // ─── Bankpakke betaling ────────────────────────────────────────
 // 99 kr: personlig bankforhandlingspakke sendt til kunden.
