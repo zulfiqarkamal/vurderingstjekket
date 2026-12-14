@@ -75,6 +75,9 @@ app.get("/selvsalg/sag/:id", (_req, res) => {
 app.get("/min-bolig", (_req, res) => {
   res.set("Cache-Control", "no-cache").sendFile(path.join(__dirname, "public", "min-bolig.html"));
 });
+app.get("/laan-omlaegning", (_req, res) => {
+  res.set("Cache-Control", "no-cache").sendFile(path.join(__dirname, "public", "laan-omlaegning.html"));
+});
 // HTML må ikke caches, ellers ser folk en gammel version af siden efter en opdatering
 app.use(express.static(path.join(__dirname, "public"), {
   // Let the root handler recognize historical payment returns before serving home.
@@ -936,6 +939,7 @@ app.post("/api/free-check", async (req, res) => {
 
 // ─── In-memory session store ──────────────────────────────────
 const SESSIONS = new Map(); // sessionId → { status, ... }
+const LOAN_SESSIONS = new Map(); // sessionId → loan calc session
 
 // ─── BoligSelvsalg sags-storage ──────────────────────────────
 // File-based JSON persistence so sager survive server restarts.
@@ -2363,6 +2367,82 @@ app.get("/api/selvsalg/sag/:id", (req, res) => {
     betalt: sag.betalt,
     oprettet: sag.oprettet,
   });
+});
+
+// ─── Låneomlægningsberegner ───────────────────────────────────
+
+const LOAN_CALC_PRICE_DKK = 249;
+
+app.post("/api/laan-omlaegning/checkout", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (!stripe) return res.status(500).json({ error: "Stripe er ikke konfigureret" });
+
+  const { restgaeld, nuvaerRente, nyRente, loebetid, loantype, bidragNuv, bidragNy } = req.body || {};
+  const rg = Number(restgaeld), nuvR = Number(nuvaerRente), nyR = Number(nyRente), lb = Number(loebetid);
+
+  if (!rg || rg < 100000 || !nuvR || !nyR || !lb || lb < 1 || !loantype) {
+    return res.status(400).json({ error: "Ugyldige lånoplysninger" });
+  }
+
+  const sessionId = crypto.randomUUID();
+  LOAN_SESSIONS.set(sessionId, {
+    restgaeld: rg, nuvaerRente: nuvR, nyRente: nyR, loebetid: lb,
+    loantype: String(loantype).slice(0, 20),
+    bidragNuv: Number(bidragNuv) || 0.6,
+    bidragNy:  Number(bidragNy)  || 0.6,
+    status: "pending_payment",
+    createdAt: Date.now(),
+  });
+
+  const origin = req.headers.origin || (process.env.PUBLIC_BASE_URL || "https://www.vurderingstjekket.dk");
+  try {
+    const co = await stripe.checkout.sessions.create({
+      line_items: [{
+        price_data: {
+          currency: "dkk",
+          product_data: {
+            name: "Låneomlægningsberegner",
+            description: `Komplet analyse og anbefaling for dit ${loantype}-lån på ${Math.round(rg).toLocaleString("da-DK")} kr.`,
+          },
+          unit_amount: LOAN_CALC_PRICE_DKK * 100,
+        },
+        quantity: 1,
+      }],
+      mode: "payment",
+      success_url: `${origin}/laan-omlaegning?session=${sessionId}`,
+      cancel_url:  `${origin}/laan-omlaegning?cancelled=1`,
+      metadata: { sessionId, type: "laan-omlaegning" },
+    });
+    LOAN_SESSIONS.get(sessionId).stripeCheckoutId = co.id;
+    res.json({ checkoutUrl: co.url, sessionId });
+  } catch (err) {
+    LOAN_SESSIONS.delete(sessionId);
+    res.status(502).json({ error: "Stripe fejl: " + err.message });
+  }
+});
+
+app.get("/api/laan-omlaegning/result", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const { session: sessionId } = req.query;
+  if (typeof sessionId !== "string" || !/^[0-9a-f-]{36}$/.test(sessionId)) {
+    return res.status(400).json({ error: "Ugyldig session" });
+  }
+  const sess = LOAN_SESSIONS.get(sessionId);
+  if (!sess) return res.status(404).json({ error: "Session ikke fundet — den er muligvis udløbet. Start venligst forfra." });
+
+  if (sess.status === "paid") {
+    return res.json({ success: true, data: { restgaeld: sess.restgaeld, nuvaerRente: sess.nuvaerRente, nyRente: sess.nyRente, loebetid: sess.loebetid, loantype: sess.loantype, bidragNuv: sess.bidragNuv, bidragNy: sess.bidragNy } });
+  }
+
+  if (!stripe) return res.status(500).json({ error: "Stripe er ikke konfigureret" });
+  if (!sess.stripeCheckoutId) return res.status(402).json({ error: "Betaling ikke gennemført" });
+
+  const co = await stripe.checkout.sessions.retrieve(sess.stripeCheckoutId);
+  if (co.payment_status !== "paid") return res.status(402).json({ error: "Betaling ikke bekræftet endnu — prøv igen om et øjeblik." });
+
+  sess.status = "paid";
+  LOAN_SESSIONS.set(sessionId, sess);
+  res.json({ success: true, data: { restgaeld: sess.restgaeld, nuvaerRente: sess.nuvaerRente, nyRente: sess.nyRente, loebetid: sess.loebetid, loantype: sess.loantype, bidragNuv: sess.bidragNuv, bidragNy: sess.bidragNy } });
 });
 
 app.post("/api/selvsalg/checkout", async (req, res) => {
